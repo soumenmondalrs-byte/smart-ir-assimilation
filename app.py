@@ -43,31 +43,74 @@ def generate_assimilation_aids(abstract):
 # ৪. OpenAlex API থেকে লাইভ ডকুমেন্ট সংগ্রহের ফাংশন
 @st.cache_data(ttl=600)
 def fetch_openalex_papers(query, limit=15):
-    url = "https://openalex.org/"
+    # ১. প্রথম চেষ্টা: OpenAlex API
+    oa_endpoint = "https://" + "api.openalex.org/works"
     params = {
         "search": query,
-        "filter": "is_oa:true",  # শুধুমাত্র ওপেন-অ্যাক্সেস ডকুমেন্ট
+        "filter": "is_oa:true",
         "per-page": limit
     }
-    headers = {"User-Agent": "mailto:researcher@university.edu"}
+    headers = {
+        "User-Agent": "SmartIRResearch/1.0 (mailto:researcher@university.edu)",
+        "Accept": "application/json"
+    }
+    
     try:
-        response = requests.get(url, params=params, headers=headers, timeout=10)
-        response.raise_for_status()
-        data = response.json()
+        response = requests.get(oa_endpoint, params=params, headers=headers, timeout=12)
+        if response.status_code == 200 and response.text.strip():
+            data = response.json()
+            results = []
+            for item in data.get("results", []):
+                abstract = reconstruct_abstract(item.get("abstract_inverted_index"))
+                level_label, grade_score = calculate_complexity(abstract)
+                authors = ", ".join([a["author"]["display_name"] for a in item.get("authorships", [])[:3]])
+                oa_url = item.get("open_access", {}).get("oa_url") or item.get("doi") or "#"
+                
+                results.append({
+                    "id": item.get("id", ""),
+                    "title": item.get("title", "Untitled Document"),
+                    "authors": authors if authors else "Unknown Author",
+                    "year": item.get("publication_year", "N/A"),
+                    "citations": item.get("cited_by_count", 0),
+                    "type": item.get("type", "article"),
+                    "abstract": abstract,
+                    "complexity_label": level_label,
+                    "grade_score": grade_score,
+                    "url": oa_url
+                })
+            if results:
+                return pd.DataFrame(results)
+    except Exception:
+        pass
+
+    # ২. ব্যাকআপ সিস্টেম: OpenAlex কাজ না করলে Semantic Scholar API থেকে ডেটা আনবে
+    try:
+        s2_endpoint = "https://" + "api.semanticscholar.org/graph/v1/paper/search"
+        s2_params = {
+            "query": query,
+            "limit": limit,
+            "fields": "title,authors,year,citationCount,abstract,openAccessPdf,publicationTypes"
+        }
+        s2_res = requests.get(s2_endpoint, params=s2_params, timeout=12)
+        s2_res.raise_for_status()
+        s2_data = s2_res.json()
+        
         results = []
-        for item in data.get("results", []):
-            abstract = reconstruct_abstract(item.get("abstract_inverted_index"))
+        for item in s2_data.get("data", []):
+            abstract = item.get("abstract") or "No abstract available for this document."
             level_label, grade_score = calculate_complexity(abstract)
-            authors = ", ".join([a["author"]["display_name"] for a in item.get("authorships", [])[:3]])
-            oa_url = item.get("open_access", {}).get("oa_url") or item.get("doi") or "#"
+            authors = ", ".join([a["name"] for a in item.get("authors", [])[:3]])
+            pdf_info = item.get("openAccessPdf") or {}
+            oa_url = pdf_info.get("url") or "#"
+            pub_types = item.get("publicationTypes") or ["article"]
             
             results.append({
-                "id": item.get("id", ""),
+                "id": item.get("paperId", ""),
                 "title": item.get("title", "Untitled Document"),
                 "authors": authors if authors else "Unknown Author",
-                "year": item.get("publication_year", "N/A"),
-                "citations": item.get("cited_by_count", 0),
-                "type": item.get("type", "article"),
+                "year": item.get("year", "N/A"),
+                "citations": item.get("citationCount", 0),
+                "type": pub_types[0].lower(),
                 "abstract": abstract,
                 "complexity_label": level_label,
                 "grade_score": grade_score,
@@ -75,8 +118,9 @@ def fetch_openalex_papers(query, limit=15):
             })
         return pd.DataFrame(results)
     except Exception as e:
-        st.error(f"API থেকে ডেটা আনতে সমস্যা হয়েছে: {e}")
+        st.error(f"API সংযোগে সমস্যা হয়েছে। অনুগ্রহ করে ইন্টারনেট চেক করুন বা কিছুক্ষণ পর আবার চেষ্টা করুন। ({e})")
         return pd.DataFrame()
+
 
 # ৫. ইউজার প্রোফাইল অনুযায়ী পার্সোনালাইজড র‍্যাঙ্কিং লজিক
 def personalize_results(df, knowledge_level, info_need):
