@@ -43,7 +43,7 @@ def generate_assimilation_aids(abstract):
 # ৪. OpenAlex API থেকে লাইভ ডকুমেন্ট সংগ্রহের ফাংশন
 @st.cache_data(ttl=600)
 def fetch_openalex_papers(query, limit=15):
-    url = "https://openalex.org"
+    url = "https://openalex.org/"
     params = {
         "search": query,
         "filter": "is_oa:true",  # শুধুমাত্র ওপেন-অ্যাক্সেস ডকুমেন্ট
