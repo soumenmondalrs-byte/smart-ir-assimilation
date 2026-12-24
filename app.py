@@ -145,6 +145,22 @@ with st.sidebar:
     ])
     pref_format = st.radio("পছন্দের উপস্থাপনা:", ["Simple Summary + Key Points", "Full Technical Abstract"])
 
+    # গবেষকের জন্য ডেটা ডাউনলোড সেকশন (Admin Panel)
+    st.markdown("---")
+    st.subheader("Researcher Admin Panel")
+    admin_pass = st.text_input("Admin Password (ডেটা ডাউনলোডের জন্য):", type="password")
+    if admin_pass == "phd2026":  # আপনার পছন্দমতো পাসওয়ার্ড পরিবর্তন করতে পারেন
+        if os.path.exists(LOG_FILE):
+            with open(LOG_FILE, "rb") as f:
+                st.download_button(
+                    label="Download Experiment Data (CSV)",
+                    data=f,
+                    file_name="research_assimilation_data.csv",
+                    mime="text/csv"
+                )
+        else:
+            st.info("এখনো কোনো ডেটা জমা পড়েনি।")
+
 # মেইন সার্চ বার
 query = st.text_input("আপনার গবেষণার বিষয় বা প্রশ্ন লিখুন (ইংরেজিতে লিখলে ভালো ফলাফল পাবেন):", placeholder="যেমন: Impact of Artificial Intelligence on Library Services")
 
